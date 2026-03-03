@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎮 太空战机 - Space Shooter</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+        #gameContainer {
+            position: relative;
+        }
+        #gameCanvas {
+            border: 3px solid #0af;
+            display: block;
+            box-shadow: 0 0 30px rgba(0, 170, 255, 0.5);
+        }
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            color: #fff;
+            font-size: 16px;
+            z-index: 10;
+            text-shadow: 2px 2px 4px #000;
+        }
+        #ui div {
+            background: rgba(0, 0, 0, 0.5);
+            padding: 8px 15px;
+            border-radius: 5px;
+            border: 1px solid #0af;
+        }
+        #startScreen, #gameOverScreen, #pauseScreen, #bossWarning {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+            z-index: 20;
+        }
+        #startScreen h1, #gameOverScreen h1 {
+            font-size: 36px;
+            margin-bottom: 10px;
+            background: linear-gradient(45deg, #0af, #f0f, #ff0);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(0, 170, 255, 0.5);
+        }
+        #startScreen p, #gameOverScreen p, #pauseScreen p {
+            font-size: 16px;
+            margin: 10px 0;
+            color: #aaa;
+        }
+        #startScreen .highlight, #gameOverScreen .highlight, #bossWarning .highlight {
+            color: #0af;
+            font-size: 20px;
+            margin: 20px 0;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        #bossWarning h1 {
+            color: #f00;
+            font-size: 48px;
+            text-shadow: 0 0 30px #f00;
+            animation: shake 0.5s infinite;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+        }
+        .hidden {
+            display: none !important;
+        }
+        #controls {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #888;
+            font-size: 12px;
+            text-align: center;
+            z-index: 10;
+        }
+        #healthBar {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 200px;
+            height: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid #0af;
+            border-radius: 10px;
+            overflow: hidden;
+            z-index: 10;
+        }
+        #healthFill {
+            height: 100%;
+            background: linear-gradient(90deg, #f00, #ff0, #0f0);
+            transition: width 0.3s;
+        }
+        #bossHealthContainer {
+            position: absolute;
+            top: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 400px;
+            z-index: 10;
+            display: none;
+        }
+        #bossHealthBar {
+            width: 100%;
+            height: 25px;
+            background: rgba(50, 0, 0, 0.8);
+            border: 3px solid #f00;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        #bossHealthFill {
+            height: 100%;
+            background: linear-gradient(90deg, #f00, #f80);
+            transition: width 0.3s;
+        }
+        #bossName {
+            color: #f00;
+            font-size: 18px;
+            text-align: center;
+            margin-bottom: 5px;
+            text-shadow: 0 0 10px #f00;
+            font-weight: bold;
+        }
+        .powerup-indicator {
+            position: absolute;
+            top: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #ff0;
+            font-size: 16px;
+            z-index: 10;
+            text-shadow: 0 0 10px #ff0;
+        }
+        #weaponDisplay {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #0ff;
+            font-size: 14px;
+            z-index: 10;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 5px 15px;
+            border-radius: 5px;
+            border: 1px solid #0af;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="600" height="700"></canvas>
+        <div id="ui">
+            <div>🎯 分数：<span id="score">0</span></div>
+            <div>⭐ 等级：<span id="level">1</span></div>
+            <div>💎 金币：<span id="coins">0</span></div>
+        </div>
+        <div id="weaponDisplay">武器：<span id="weaponName">普通</span> <span id="weaponLevel" style="color: #ff0;"></span></div>
+        <div id="bossHealthContainer">
+            <div id="bossName">⚠️ BOSS ⚠️</div>
+            <div id="bossHealthBar">
+                <div id="bossHealthFill" style="width: 100%;"></div>
+            </div>
+        </div>
+        <div id="healthBar">
+            <div id="healthFill" style="width: 100%;"></div>
+        </div>
+        <div id="powerupIndicator" class="powerup-indicator hidden"></div>
+        <div id="startScreen">
+            <h1>🚀 太空战机 🚀</h1>
+            <p style="font-size: 18px; color: #0af; margin: 20px 0;">SPACE SHOOTER</p>
+            <p class="highlight">按 SPACE 或 ENTER 开始游戏</p>
+            <div style="margin-top: 20px; text-align: left; line-height: 1.8;">
+                <p>🎮 <strong>方向键 / WASD</strong> - 移动战机</p>
+                <p>🔫 <strong>SPACE / J / K</strong> - 发射子弹</p>
+                <p>⏸️ <strong>P / ESC</strong> - 暂停游戏</p>
+            </div>
+            <div style="margin-top: 20px; padding: 15px; background: rgba(0,170,255,0.1); border-radius: 10px; border: 1px solid #0af; max-width: 450px;">
+                <p style="color: #ff0; margin-bottom: 10px;">🔫 永久武器系统：</p>
+                <p>• 拾取新武器 = <strong>永久解锁</strong></p>
+                <p>• 拾取相同武器 = <strong>射速提升</strong></p>
+                <p>• 可随时切换已解锁武器</p>
+                <p style="margin-top: 10px;">武器等级：普通 → 双发 → 散射 → 激光 → 导弹 → 机关枪</p>
+                <p style="color: #f0f; margin: 10px 0 5px 0;">🛡️ 其他道具：</p>
+                <p>• 💚 生命恢复 | ⚡ 临时射速提升</p>
+                <p>• 🛡️ 无敌护盾 | 💰 金币</p>
+            </div>
+            <p style="color: #f00; margin-top: 15px; font-size: 14px;">⚠️ 每 5 级出现关底 Boss！</p>
+        </div>
+        <div id="gameOverScreen" class="hidden">
+            <h1>💥 游戏结束 💥</h1>
+            <p style="font-size: 24px; margin: 20px 0;">最终分数：<span id="finalScore" style="color: #0af;">0</span></p>
+            <p>最高等级：<span id="finalLevel" style="color: #ff0;">1</span></p>
+            <p>击落 Boss：<span id="bossesDefeated" style="color: #f00;">0</span></p>
+            <p class="highlight" style="margin-top: 30px;">按 SPACE 或 ENTER 重新开始</p>
+        </div>
+        <div id="pauseScreen" class="hidden">
+            <h1>⏸️ 游戏暂停</h1>
+            <p class="highlight">按 P 或 ESC 继续</p>
+        </div>
+        <div id="bossWarning" class="hidden">
+            <h1>⚠️ BOSS 来袭 ⚠️</h1>
+            <p class="highlight">准备战斗！</p>
+        </div>
+        <div id="controls">
+            移动：方向键/WASD | 射击：SPACE/J/K | 暂停：P/ESC
+        </div>
+    </div>
+
+    <script>
+        // ==================== 音频系统 ====================
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) audioCtx = new AudioContext();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            switch(type) {
+                case 'shoot':
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(800, now);
+                    osc.frequency.exponentialRampToValueAtTime(200, now + 0.1);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                    break;
+                case 'laser':
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(1200, now);
+                    osc.frequency.exponentialRampToValueAtTime(400, now + 0.15);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                    break;
+                case 'missile':
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.linearRampToValueAtTime(600, now + 0.2);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'explosion':
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(100, now);
+                    osc.frequency.exponentialRampToValueAtTime(30, now + 0.3);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'bossExplosion':
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.exponentialRampToValueAtTime(20, now + 1.0);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 1.0);
+                    osc.start(now);
+                    osc.stop(now + 1.0);
+                    break;
+                case 'powerup':
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(400, now);
+                    osc.frequency.linearRampToValueAtTime(800, now + 0.1);
+                    osc.frequency.linearRampToValueAtTime(1200, now + 0.2);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'hit':
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(200, now);
+                    osc.frequency.exponentialRampToValueAtTime(50, now + 0.15);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                    break;
+                case 'bossHit':
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(100, now);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                    break;
+                case 'coin':
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(1200, now);
+                    osc.frequency.setValueAtTime(1600, now + 0.1);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                    break;
+                case 'gameover':
+                    osc.type = 'sawtooth';
+                    [300, 250, 200, 150, 100].forEach((freq, i) => {
+                        osc.frequency.setValueAtTime(freq, now + i * 0.2);
+                    });
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 1.0);
+                    osc.start(now);
+                    osc.stop(now + 1.0);
+                    break;
+                case 'bossAppear':
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(100, now);
+                    osc.frequency.linearRampToValueAtTime(50, now + 1.5);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 1.5);
+                    osc.start(now);
+                    osc.stop(now + 1.5);
+                    break;
+            }
+        }
+
+        // ==================== 游戏常量 ====================
+        const CANVAS_WIDTH = 600;
+        const CANVAS_HEIGHT = 700;
+
+        // ==================== 画布设置 ====================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // ==================== 游戏状态 ====================
+        let gameState = 'start';
+        let score = 0;
+        let coins = 0;
+        let level = 1;
+        let gameTime = 0;
+        let bossesDefeated = 0;
+        let bossActive = false;
+        let bossWarning = false;
+
+        // ==================== 输入 ====================
+        const keys = {};
+
+        // ==================== 武器类型 ====================
+        const WEAPONS = {
+            normal: { name: '普通', fireRate: 15, damage: 1, color: '#0ff', speed: 12 },
+            double: { name: '双发', fireRate: 15, damage: 1, color: '#0ff', speed: 12 },
+            spread: { name: '散射', fireRate: 18, damage: 1, color: '#ff0', speed: 11 },
+            laser: { name: '激光', fireRate: 8, damage: 2, color: '#0f0', speed: 20, pierce: true },
+            missile: { name: '追踪导弹', fireRate: 25, damage: 3, color: '#f0f', speed: 8, homing: true },
+            machinegun: { name: '机关枪', fireRate: 4, damage: 1, color: '#fff', speed: 15 }
+        };
+
+        // 武器升级路径
+        const WEAPON_UPGRADES = ['normal', 'double', 'spread', 'laser', 'missile', 'machinegun'];
+
+        // ==================== 玩家飞机 ====================
+        let player = null;
+
+        // ==================== 游戏对象 ====================
+        let bullets = [];
+        let enemyBullets = [];
+        let enemies = [];
+        let particles = [];
+        let powerups = [];
+        let stars = [];
+        let boss = null;
+
+        // ==================== 生成星星背景 ====================
+        function initStars() {
+            stars = [];
+            for (let i = 0; i < 100; i++) {
+                stars.push({
+                    x: Math.random() * CANVAS_WIDTH,
+                    y: Math.random() * CANVAS_HEIGHT,
+                    size: Math.random() * 2 + 0.5,
+                    speed: Math.random() * 2 + 0.5,
+                    brightness: Math.random()
+                });
+            }
+        }
+
+        // ==================== 创建玩家 ====================
+        function createPlayer() {
+            return {
+                x: CANVAS_WIDTH / 2,
+                y: CANVAS_HEIGHT - 100,
+                width: 40,
+                height: 40,
+                speed: 6,
+                health: 100,
+                maxHealth: 100,
+                weapon: 'normal',
+                weaponLevel: 1,
+                fireRate: 15,
+                fireTimer: 0,
+                invincible: false,
+                invincibleTime: 0,
+                powerupTime: 0,
+                maxWeaponLevel: 1  // 永久记录最高武器等级
+            };
+        }
+
+        // ==================== 创建敌人 ====================
+        function createEnemy(type) {
+            const baseX = Math.random() * (CANVAS_WIDTH - 50) + 25;
+            
+            switch(type) {
+                case 'basic':
+                    return {
+                        x: baseX, y: -40, width: 35, height: 35,
+                        speed: 2 + level * 0.3, health: 1, score: 100,
+                        type: 'basic', shootChance: 0.005, pattern: 'straight'
+                    };
+                case 'fast':
+                    return {
+                        x: baseX, y: -40, width: 25, height: 25,
+                        speed: 4 + level * 0.4, health: 1, score: 150,
+                        type: 'fast', shootChance: 0.008, pattern: 'zigzag',
+                        zigzagOffset: Math.random() * Math.PI * 2
+                    };
+                case 'tank':
+                    return {
+                        x: baseX, y: -50, width: 50, height: 50,
+                        speed: 1 + level * 0.2, health: 5 + level, score: 300,
+                        type: 'tank', shootChance: 0.02, pattern: 'straight'
+                    };
+                case 'shooter':
+                    return {
+                        x: baseX, y: -40, width: 40, height: 40,
+                        speed: 1.5 + level * 0.2, health: 3, score: 250,
+                        type: 'shooter', shootChance: 0.03, pattern: 'hover'
+                    };
+                case 'spinner':
+                    return {
+                        x: baseX, y: -40, width: 35, height: 35,
+                        speed: 2 + level * 0.3, health: 2, score: 200,
+                        type: 'spinner', shootChance: 0.01, pattern: 'spiral',
+                        angle: 0
+                    };
+            }
+        }
+
+        // ==================== 创建 Boss ====================
+        function createBoss() {
+            return {
+                x: CANVAS_WIDTH / 2,
+                y: -100,
+                width: 120,
+                height: 100,
+                health: 100 + level * 20,
+                maxHealth: 100 + level * 20,
+                speed: 1.5,
+                targetX: CANVAS_WIDTH / 2,
+                targetY: 100,
+                pattern: 'enter',
+                patternTimer: 0,
+                attackPattern: 0,
+                attackTimer: 0,
+                score: 5000
+            };
+        }
+
+        // ==================== 创建道具 ====================
+        function createPowerup(x, y) {
+            const types = ['health', 'double', 'spread', 'laser', 'missile', 'machinegun', 'rapid', 'shield', 'coin'];
+            const type = types[Math.floor(Math.random() * types.length)];
+            
+            return {
+                x, y, width: 28, height: 28, speed: 2, type, duration: 600
+            };
+        }
+
+        // ==================== 创建粒子 ====================
+        function createExplosion(x, y, color, count = 15) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    size: Math.random() * 4 + 2,
+                    color,
+                    life: 30 + Math.random() * 20,
+                    maxLife: 50
+                });
+            }
+        }
+
+        // ==================== 初始化游戏 ====================
+        function initGame() {
+            score = 0;
+            coins = 0;
+            level = 1;
+            gameTime = 0;
+            bossesDefeated = 0;
+            bossActive = false;
+            bossWarning = false;
+            player = createPlayer();
+            bullets = [];
+            enemyBullets = [];
+            enemies = [];
+            particles = [];
+            powerups = [];
+            boss = null;
+            initStars();
+            updateUI();
+            updateWeaponDisplay();
+            document.getElementById('bossHealthContainer').style.display = 'none';
+        }
+
+        // ==================== 更新 UI ====================
+        function updateUI() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('level').textContent = level;
+            document.getElementById('coins').textContent = coins;
+            
+            const healthPercent = (player.health / player.maxHealth) * 100;
+            document.getElementById('healthFill').style.width = healthPercent + '%';
+
+            if (boss && bossActive) {
+                const bossPercent = (boss.health / boss.maxHealth) * 100;
+                document.getElementById('bossHealthFill').style.width = bossPercent + '%';
+            }
+        }
+
+        function updateWeaponDisplay() {
+            document.getElementById('weaponName').textContent = WEAPONS[player.weapon].name;
+            const level = WEAPON_UPGRADES.indexOf(player.weapon) + 1;
+            document.getElementById('weaponLevel').textContent = player.maxWeaponLevel > 1 ? ` Lv.${player.maxWeaponLevel}` : '';
+        }
+
+        function showPowerupText(text) {
+            const indicator = document.getElementById('powerupIndicator');
+            indicator.textContent = text;
+            indicator.classList.remove('hidden');
+            setTimeout(() => {
+                if (!player.powerupTime || player.weapon === player.powerupType) {
+                    // Keep showing if still active
+                } else {
+                    indicator.classList.add('hidden');
+                }
+            }, 2000);
+        }
+
+        // ==================== 生成敌人 ====================
+        function spawnEnemies() {
+            if (bossActive) return;
+
+            const spawnRate = Math.max(25, 80 - level * 5);
+            
+            if (gameTime % spawnRate === 0) {
+                const rand = Math.random();
+                let type = 'basic';
+                
+                if (level >= 2 && rand < 0.2) type = 'fast';
+                if (level >= 3 && rand < 0.12) type = 'tank';
+                if (level >= 4 && rand < 0.15) type = 'shooter';
+                if (level >= 6 && rand < 0.1) type = 'spinner';
+                
+                enemies.push(createEnemy(type));
+            }
+        }
+
+        // ==================== Boss 战逻辑 ====================
+        function updateBoss() {
+            if (!boss || !bossActive) return;
+
+            boss.patternTimer++;
+            boss.attackTimer++;
+
+            // 入场动画
+            if (boss.pattern === 'enter') {
+                boss.y += 2;
+                if (boss.y >= boss.targetY) {
+                    boss.pattern = 'fight';
+                    bossWarning = false;
+                    document.getElementById('bossWarning').classList.add('hidden');
+                }
+                return;
+            }
+
+            // 移动模式
+            if (boss.pattern === 'fight') {
+                boss.x += (boss.targetX - boss.x) * 0.02;
+                
+                // 改变目标位置
+                if (boss.patternTimer % 120 === 0) {
+                    boss.targetX = Math.random() * (CANVAS_WIDTH - 100) + 50;
+                }
+
+                // 攻击模式
+                switch(boss.attackPattern) {
+                    case 0: // 三向射击
+                        if (boss.attackTimer % 40 === 0) {
+                            enemyBullets.push({x: boss.x, y: boss.y + boss.height/2, width: 10, height: 10, speed: 6, angle: 0});
+                            enemyBullets.push({x: boss.x, y: boss.y + boss.height/2, width: 10, height: 10, speed: 6, angle: -0.2});
+                            enemyBullets.push({x: boss.x, y: boss.y + boss.height/2, width: 10, height: 10, speed: 6, angle: 0.2});
+                            playSound('shoot');
+                        }
+                        if (boss.attackTimer > 300) {
+                            boss.attackPattern = 1;
+                            boss.attackTimer = 0;
+                        }
+                        break;
+
+                    case 1: // 螺旋弹幕
+                        if (boss.attackTimer % 8 === 0) {
+                            const angle = boss.attackTimer * 0.1;
+                            enemyBullets.push({
+                                x: boss.x, y: boss.y + boss.height/2,
+                                width: 8, height: 8,
+                                vx: Math.cos(angle) * 4,
+                                vy: Math.sin(angle) * 4 + 3
+                            });
+                            playSound('shoot');
+                        }
+                        if (boss.attackTimer > 400) {
+                            boss.attackPattern = 2;
+                            boss.attackTimer = 0;
+                        }
+                        break;
+
+                    case 2: // 快速连射
+                        if (boss.attackTimer % 10 === 0) {
+                            const targetAngle = Math.atan2(player.y - boss.y, player.x - boss.x);
+                            enemyBullets.push({
+                                x: boss.x, y: boss.y + boss.height/2,
+                                width: 9, height: 9,
+                                vx: Math.cos(targetAngle) * 7,
+                                vy: Math.sin(targetAngle) * 7
+                            });
+                            playSound('shoot');
+                        }
+                        if (boss.attackTimer > 300) {
+                            boss.attackPattern = 0;
+                            boss.attackTimer = 0;
+                        }
+                        break;
+                }
+            }
+
+            // 碰撞检测 - 玩家子弹
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                if (boss && rectsOverlap(
+                    {x: b.x - (b.width||6)/2, y: b.y - (b.height||15)/2, w: b.width||6, h: b.height||15},
+                    {x: boss.x - boss.width/2, y: boss.y - boss.height/2, w: boss.width, h: boss.height}
+                )) {
+                    boss.health -= b.damage || 1;
+                    if (!b.pierce) bullets.splice(i, 1);
+                    playSound('bossHit');
+                    createExplosion(b.x, b.y, '#f80', 5);
+
+                    if (boss.health <= 0) {
+                        bossDefeated();
+                        return; // 立即返回，防止后续访问 null
+                    }
+                }
+            }
+
+            // 碰撞检测 - 玩家撞击
+            if (boss && !player.invincible && rectsOverlap(
+                {x: player.x - player.width/2, y: player.y - player.height/2, w: player.width, h: player.height},
+                {x: boss.x - boss.width/2, y: boss.y - boss.height/2, w: boss.width, h: boss.height}
+            )) {
+                player.health -= 30;
+                player.invincible = true;
+                player.invincibleTime = 90;
+                playSound('hit');
+                if (player.health <= 0) gameOver();
+            }
+        }
+
+        function bossDefeated() {
+            if (!boss || !bossActive) return;
+            
+            // 防止重复调用
+            bossActive = false;
+            
+            // 保存 boss 位置用于爆炸效果
+            const bossX = boss.x;
+            const bossY = boss.y;
+            
+            score += boss.score;
+            bossesDefeated++;
+            createExplosion(bossX, bossY, '#f00', 50);
+            playSound('bossExplosion');
+            
+            // 掉落大量道具
+            for (let i = 0; i < 5; i++) {
+                powerups.push(createPowerup(
+                    bossX + (Math.random() - 0.5) * 100,
+                    bossY + (Math.random() - 0.5) * 50
+                ));
+            }
+
+            boss = null;
+            document.getElementById('bossHealthContainer').style.display = 'none';
+            showPowerupText('🎉 BOSS 击破！');
+            
+            // 清除所有敌人子弹，防止玩家被误伤
+            enemyBullets = [];
+            
+            // 立即进入下一波
+            gameTime = 0;
+        }
+
+        function triggerBoss() {
+            if (bossActive || boss) return;  // 防止重复触发
+            
+            bossWarning = true;
+            bossActive = true;
+            boss = createBoss();
+            document.getElementById('bossWarning').classList.remove('hidden');
+            document.getElementById('bossHealthContainer').style.display = 'block';
+            playSound('bossAppear');
+            
+            setTimeout(() => {
+                if (bossWarning) {
+                    document.getElementById('bossWarning').classList.add('hidden');
+                }
+            }, 2000);
+        }
+
+        // ==================== 更新玩家 ====================
+        function updatePlayer() {
+            // 移动
+            if (keys['ArrowLeft'] || keys['KeyA']) player.x -= player.speed;
+            if (keys['ArrowRight'] || keys['KeyD']) player.x += player.speed;
+            if (keys['ArrowUp'] || keys['KeyW']) player.y -= player.speed;
+            if (keys['ArrowDown'] || keys['KeyS']) player.y += player.speed;
+
+            // 边界
+            player.x = Math.max(player.width/2, Math.min(CANVAS_WIDTH - player.width/2, player.x));
+            player.y = Math.max(player.height/2, Math.min(CANVAS_HEIGHT - player.height/2, player.y));
+
+            // 射击
+            if (player.fireTimer > 0) player.fireTimer--;
+            if ((keys['Space'] || keys['KeyJ'] || keys['KeyK']) && player.fireTimer <= 0) {
+                shoot();
+                player.fireTimer = player.fireRate;
+            }
+
+            // 无敌时间
+            if (player.invincible) {
+                player.invincibleTime--;
+                if (player.invincibleTime <= 0) player.invincible = false;
+            }
+
+            // 道具时间（仅用于临时效果如快速射击）
+            if (player.powerupTime > 0) {
+                player.powerupTime--;
+                if (player.powerupTime <= 0 && player.powerupType === 'rapid') {
+                    // 恢复原始射速
+                    player.fireRate = WEAPONS[player.weapon].fireRate;
+                }
+            }
+        }
+
+        // ==================== 射击 ====================
+        function shoot() {
+            const weapon = WEAPONS[player.weapon];
+            
+            if (player.weapon === 'laser') {
+                playSound('laser');
+            } else if (player.weapon === 'missile') {
+                playSound('missile');
+            } else {
+                playSound('shoot');
+            }
+
+            switch(player.weapon) {
+                case 'normal':
+                    bullets.push({
+                        x: player.x, y: player.y - player.height/2,
+                        width: 6, height: 15, speed: weapon.speed,
+                        damage: weapon.damage, color: weapon.color
+                    });
+                    break;
+                case 'double':
+                    bullets.push({x: player.x - 12, y: player.y - player.height/2, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color});
+                    bullets.push({x: player.x + 12, y: player.y - player.height/2, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color});
+                    break;
+                case 'spread':
+                    bullets.push({x: player.x, y: player.y - player.height/2, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color});
+                    bullets.push({x: player.x - 10, y: player.y - player.height/2 + 5, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color, angle: -0.15});
+                    bullets.push({x: player.x + 10, y: player.y - player.height/2 + 5, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color, angle: 0.15});
+                    break;
+                case 'laser':
+                    bullets.push({
+                        x: player.x, y: player.y - player.height/2,
+                        width: 8, height: 25, speed: weapon.speed,
+                        damage: weapon.damage, color: weapon.color, pierce: true
+                    });
+                    break;
+                case 'missile':
+                    bullets.push({
+                        x: player.x, y: player.y - player.height/2,
+                        width: 10, height: 18, speed: weapon.speed,
+                        damage: weapon.damage, color: weapon.color, homing: true,
+                        target: findNearestEnemy()
+                    });
+                    break;
+                case 'machinegun':
+                    bullets.push({
+                        x: player.x + (Math.random() - 0.5) * 10,
+                        y: player.y - player.height/2,
+                        width: 5, height: 12, speed: weapon.speed,
+                        damage: weapon.damage, color: weapon.color
+                    });
+                    break;
+            }
+        }
+
+        function findNearestEnemy() {
+            let nearest = null;
+            let minDist = Infinity;
+            
+            enemies.forEach(e => {
+                const dist = Math.hypot(e.x - player.x, e.y - player.y);
+                if (dist < minDist) {
+                    minDist = dist;
+                    nearest = e;
+                }
+            });
+
+            if (boss && bossActive && !nearest) {
+                nearest = boss;
+            }
+
+            return nearest;
+        }
+
+        // ==================== 更新子弹 ====================
+        function updateBullets() {
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                
+                // 追踪导弹
+                if (b.homing && b.target) {
+                    const target = b.target.health !== undefined ? b.target : findNearestEnemy();
+                    if (target) {
+                        const angle = Math.atan2(target.y - b.y, target.x - b.x);
+                        b.vx = (b.vx || 0) * 0.9 + Math.cos(angle) * b.speed * 0.1;
+                        b.vy = (b.vy || -b.speed) * 0.9 + Math.sin(angle) * b.speed * 0.1;
+                        b.x += b.vx;
+                        b.y += b.vy;
+                    } else {
+                        b.y -= b.speed;
+                    }
+                } else {
+                    b.y -= b.speed;
+                    if (b.angle) b.x += b.angle * 10;
+                }
+                
+                if (b.y < -20) bullets.splice(i, 1);
+            }
+
+            for (let i = enemyBullets.length - 1; i >= 0; i--) {
+                const b = enemyBullets[i];
+                if (b.vx !== undefined) {
+                    b.x += b.vx;
+                    b.y += b.vy;
+                } else {
+                    b.y += b.speed;
+                }
+                
+                if (b.y > CANVAS_HEIGHT + 20 || b.x < -20 || b.x > CANVAS_WIDTH + 20) {
+                    enemyBullets.splice(i, 1);
+                }
+            }
+        }
+
+        // ==================== 更新敌人 ====================
+        function updateEnemies() {
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                
+                // 移动模式
+                switch(e.pattern) {
+                    case 'straight':
+                        e.y += e.speed;
+                        break;
+                    case 'zigzag':
+                        e.y += e.speed;
+                        e.x += Math.sin(gameTime * 0.05 + e.zigzagOffset) * 3;
+                        break;
+                    case 'hover':
+                        e.y += e.speed * 0.5;
+                        e.x += Math.sin(gameTime * 0.03) * 2;
+                        break;
+                    case 'spiral':
+                        e.y += e.speed;
+                        e.angle += 0.1;
+                        e.x += Math.cos(e.angle) * 2;
+                        break;
+                }
+
+                // 射击
+                if (Math.random() < e.shootChance) {
+                    enemyBullets.push({
+                        x: e.x, y: e.y + e.height/2,
+                        width: 8, height: 8, speed: 5 + level * 0.3
+                    });
+                }
+
+                // 移除超出屏幕的敌人
+                if (e.y > CANVAS_HEIGHT + 50) {
+                    enemies.splice(i, 1);
+                    continue;
+                }
+
+                // 子弹碰撞
+                for (let j = bullets.length - 1; j >= 0; j--) {
+                    const b = bullets[j];
+                    if (rectsOverlap(
+                        {x: b.x - (b.width||6)/2, y: b.y - (b.height||15)/2, w: b.width||6, h: b.height||15},
+                        {x: e.x - e.width/2, y: e.y - e.height/2, w: e.width, h: e.height}
+                    )) {
+                        e.health -= b.damage || 1;
+                        if (!b.pierce) bullets.splice(j, 1);
+                        
+                        if (e.health <= 0) {
+                            score += e.score;
+                            createExplosion(e.x, e.y, e.type === 'tank' ? '#f80' : '#fa0');
+                            playSound('explosion');
+                            
+                            if (Math.random() < 0.15) {
+                                powerups.push(createPowerup(e.x, e.y));
+                            }
+                            
+                            enemies.splice(i, 1);
+                            break;
+                        }
+                    }
+                }
+
+                // 玩家碰撞
+                if (!player.invincible && rectsOverlap(
+                    {x: player.x - player.width/2, y: player.y - player.height/2, w: player.width, h: player.height},
+                    {x: e.x - e.width/2, y: e.y - e.height/2, w: e.width, h: e.height}
+                )) {
+                    player.health -= 20;
+                    player.invincible = true;
+                    player.invincibleTime = 60;
+                    createExplosion(e.x, e.y, '#f00', 10);
+                    playSound('hit');
+                    enemies.splice(i, 1);
+                    
+                    if (player.health <= 0) gameOver();
+                }
+            }
+        }
+
+        // ==================== 更新敌人子弹碰撞 ====================
+        function updateEnemyBullets() {
+            for (let i = enemyBullets.length - 1; i >= 0; i--) {
+                const b = enemyBullets[i];
+                
+                if (!player.invincible && rectsOverlap(
+                    {x: b.x - b.width/2, y: b.y - b.height/2, w: b.width, h: b.height},
+                    {x: player.x - player.width/2, y: player.y - player.height/2, w: player.width, h: player.height}
+                )) {
+                    player.health -= 10;
+                    player.invincible = true;
+                    player.invincibleTime = 60;
+                    enemyBullets.splice(i, 1);
+                    playSound('hit');
+                    
+                    if (player.health <= 0) gameOver();
+                }
+            }
+        }
+
+        // ==================== 更新道具 ====================
+        function updatePowerups() {
+            for (let i = powerups.length - 1; i >= 0; i--) {
+                const p = powerups[i];
+                p.y += p.speed;
+                
+                if (p.y > CANVAS_HEIGHT + 30) {
+                    powerups.splice(i, 1);
+                    continue;
+                }
+
+                if (rectsOverlap(
+                    {x: player.x - player.width/2, y: player.y - player.height/2, w: player.width, h: player.height},
+                    {x: p.x - p.width/2, y: p.y - p.height/2, w: p.width, h: p.height}
+                )) {
+                    applyPowerup(p);
+                    powerups.splice(i, 1);
+                }
+            }
+        }
+
+        // ==================== 应用道具 ====================
+        function applyPowerup(p) {
+            playSound('powerup');
+            
+            // 检查是否是武器道具
+            const weaponIndex = WEAPON_UPGRADES.indexOf(p.type);
+            const currentIndex = WEAPON_UPGRADES.indexOf(player.weapon);
+            
+            if (weaponIndex >= 0) {
+                // 永久武器升级系统
+                if (weaponIndex >= player.maxWeaponLevel) {
+                    // 获得新等级武器
+                    player.maxWeaponLevel = weaponIndex + 1;
+                    player.weapon = p.type;
+                    player.fireRate = WEAPONS[p.type].fireRate;
+                    showPowerupText(`🔫 武器永久升级：${WEAPONS[p.type].name}`);
+                } else if (player.weapon === p.type) {
+                    // 同武器升级射速
+                    player.fireRate = Math.max(2, player.fireRate - 2);
+                    showPowerupText(`⚡ ${WEAPONS[p.type].name} 强化！射速提升`);
+                } else {
+                    // 切换到已有武器
+                    player.weapon = p.type;
+                    player.fireRate = WEAPONS[p.type].fireRate;
+                    showPowerupText(`🔫 切换武器：${WEAPONS[p.type].name}`);
+                }
+                updateWeaponDisplay();
+            } else {
+                // 非武器道具
+                switch(p.type) {
+                    case 'health':
+                        player.health = Math.min(player.maxHealth, player.health + 30);
+                        showPowerupText('💚 生命恢复 +30');
+                        break;
+                    case 'rapid':
+                        player.fireRate = Math.max(2, player.fireRate - 3);
+                        player.powerupTime = p.duration;
+                        player.powerupType = 'rapid';
+                        showPowerupText('⚡ 快速射击');
+                        break;
+                    case 'shield':
+                        player.invincible = true;
+                        player.invincibleTime = 300;
+                        showPowerupText('🛡️ 无敌护盾 5 秒');
+                        break;
+                    case 'coin':
+                        coins += 50;
+                        score += 500;
+                        playSound('coin');
+                        showPowerupText('💰 +50 金币');
+                        break;
+                }
+            }
+            updateUI();
+        }
+
+        // ==================== 更新粒子 ====================
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vx *= 0.95;
+                p.vy *= 0.95;
+                p.life--;
+                p.vy += 0.2;
+                
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        // ==================== 更新星星 ====================
+        function updateStars() {
+            stars.forEach(s => {
+                s.y += s.speed;
+                if (s.y > CANVAS_HEIGHT) {
+                    s.y = 0;
+                    s.x = Math.random() * CANVAS_WIDTH;
+                }
+            });
+        }
+
+        // ==================== 碰撞检测 ====================
+        function rectsOverlap(r1, r2) {
+            return r1.x < r2.x + r2.w && r1.x + r2.w > r2.x &&
+                   r1.y < r2.y + r2.h && r1.y + r2.h > r2.y;
+        }
+
+        // ==================== 游戏结束 ====================
+        function gameOver() {
+            gameState = 'gameover';
+            playSound('gameover');
+            createExplosion(player.x, player.y, '#0af', 30);
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('finalLevel').textContent = level;
+            document.getElementById('bossesDefeated').textContent = bossesDefeated;
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+        }
+
+        // ==================== 绘制星星 ====================
+        function drawStars() {
+            stars.forEach(s => {
+                ctx.fillStyle = `rgba(255, 255, 255, ${s.brightness})`;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        // ==================== 绘制玩家 ====================
+        function drawPlayer() {
+            if (player.invincible && Math.floor(gameTime / 4) % 2 === 0) return;
+
+            ctx.save();
+            ctx.translate(player.x, player.y);
+
+            // 机身
+            ctx.fillStyle = '#0af';
+            ctx.beginPath();
+            ctx.moveTo(0, -player.height/2);
+            ctx.lineTo(-player.width/2, player.height/2);
+            ctx.lineTo(0, player.height/2 - 10);
+            ctx.lineTo(player.width/2, player.height/2);
+            ctx.closePath();
+            ctx.fill();
+
+            // 驾驶舱
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.ellipse(0, -5, 8, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 引擎火焰
+            ctx.fillStyle = `rgba(255, ${100 + Math.random() * 100}, 0, 0.8)`;
+            ctx.beginPath();
+            ctx.moveTo(-8, player.height/2 - 5);
+            ctx.lineTo(0, player.height/2 + 15 + Math.random() * 10);
+            ctx.lineTo(8, player.height/2 - 5);
+            ctx.fill();
+
+            // 护盾效果
+            if (player.powerupType === 'shield' || player.invincible) {
+                ctx.strokeStyle = `rgba(0, 255, 255, ${0.3 + Math.sin(gameTime * 0.2) * 0.2})`;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, player.width, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        // ==================== 绘制 Boss ====================
+        function drawBoss() {
+            if (!boss || !bossActive) return;
+
+            ctx.save();
+            ctx.translate(boss.x, boss.y);
+
+            // 主体
+            ctx.fillStyle = '#800';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, boss.width/2, boss.height/2, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 装甲
+            ctx.fillStyle = '#a00';
+            ctx.fillRect(-boss.width/2 + 10, -boss.height/2 + 10, boss.width - 20, boss.height - 20);
+
+            // 核心
+            ctx.fillStyle = `hsl(${gameTime % 360}, 100%, 50%)`;
+            ctx.beginPath();
+            ctx.arc(0, 0, 25, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 炮台
+            ctx.fillStyle = '#600';
+            ctx.fillRect(-boss.width/2 - 10, -20, 20, 40);
+            ctx.fillRect(boss.width/2 - 10, -20, 20, 40);
+
+            // 眼睛
+            ctx.fillStyle = '#ff0';
+            ctx.beginPath();
+            ctx.arc(-30, -10, 12, 0, Math.PI * 2);
+            ctx.arc(30, -10, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(-30, -10, 6, 0, Math.PI * 2);
+            ctx.arc(30, -10, 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 光环
+            ctx.strokeStyle = `rgba(255, 0, 0, ${0.5 + Math.sin(gameTime * 0.1) * 0.3})`;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(0, 0, boss.width/2 + 10, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // ==================== 绘制敌人 ====================
+        function drawEnemy(e) {
+            ctx.save();
+            ctx.translate(e.x, e.y);
+
+            switch(e.type) {
+                case 'basic':
+                    ctx.fillStyle = '#e52';
+                    ctx.beginPath();
+                    ctx.moveTo(0, e.height/2);
+                    ctx.lineTo(-e.width/2, -e.height/2);
+                    ctx.lineTo(e.width/2, -e.height/2);
+                    ctx.closePath();
+                    ctx.fill();
+                    break;
+                case 'fast':
+                    ctx.fillStyle = '#f0f';
+                    ctx.beginPath();
+                    ctx.moveTo(0, e.height/2);
+                    ctx.lineTo(-e.width/2, 0);
+                    ctx.lineTo(-e.width/4, -e.height/2);
+                    ctx.lineTo(e.width/4, -e.height/2);
+                    ctx.lineTo(e.width/2, 0);
+                    ctx.closePath();
+                    ctx.fill();
+                    break;
+                case 'tank':
+                    ctx.fillStyle = '#a52';
+                    ctx.fillRect(-e.width/2, -e.height/2, e.width, e.height);
+                    ctx.fillStyle = '#fc0';
+                    ctx.fillRect(-e.width/4, -e.height/2 - 10, e.width/2, 15);
+                    break;
+                case 'shooter':
+                    ctx.fillStyle = '#2a5';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, e.width/2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#f00';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, e.width/4, 0, Math.PI * 2);
+                    ctx.fill();
+                    break;
+                case 'spinner':
+                    ctx.rotate(e.angle);
+                    ctx.fillStyle = '#a0a';
+                    ctx.fillRect(-e.width/2, -e.height/2, e.width, e.height);
+                    ctx.fillStyle = '#f0f';
+                    ctx.beginPath();
+                    ctx.moveTo(0, -e.height/2);
+                    ctx.lineTo(e.width/2, 0);
+                    ctx.lineTo(0, e.height/2);
+                    ctx.lineTo(-e.width/2, 0);
+                    ctx.closePath();
+                    ctx.fill();
+                    break;
+            }
+
+            ctx.restore();
+        }
+
+        // ==================== 绘制子弹 ====================
+        function drawBullets() {
+            bullets.forEach(b => {
+                ctx.fillStyle = b.color || '#0ff';
+                ctx.shadowColor = b.color || '#0ff';
+                ctx.shadowBlur = 10;
+                ctx.fillRect(b.x - (b.width||6)/2, b.y - (b.height||15)/2, b.width||6, b.height||15);
+                ctx.shadowBlur = 0;
+            });
+
+            enemyBullets.forEach(b => {
+                ctx.fillStyle = '#f00';
+                ctx.shadowColor = '#f00';
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.width/2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            });
+        }
+
+        // ==================== 绘制道具 ====================
+        function drawPowerups() {
+            powerups.forEach(p => {
+                ctx.save();
+                ctx.translate(p.x, p.y);
+
+                const colors = {
+                    health: '#0f0', double: '#0ff', spread: '#ff0',
+                    laser: '#0f0', missile: '#f0f', machinegun: '#fff',
+                    rapid: '#fa0', shield: '#0ff', coin: '#fc0'
+                };
+                
+                const icons = {
+                    health: '💚', double: '🔫', spread: '🔱',
+                    laser: '⚡', missile: '🎯', machinegun: '💨',
+                    rapid: '⚡', shield: '🛡️', coin: '💰'
+                };
+
+                ctx.fillStyle = colors[p.type] || '#fff';
+                ctx.beginPath();
+                ctx.arc(0, 0, p.width/2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#000';
+                ctx.font = 'bold 16px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(icons[p.type], 0, 0);
+
+                ctx.restore();
+            });
+        }
+
+        // ==================== 绘制粒子 ====================
+        function drawParticles() {
+            particles.forEach(p => {
+                const alpha = p.life / p.maxLife;
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = alpha;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            });
+        }
+
+        // ==================== 游戏主循环 ====================
+        function gameLoop() {
+            ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            if (gameState === 'playing') {
+                gameTime++;
+                
+                // 等级提升和 Boss 触发
+                if (gameTime % 600 === 0) {
+                    level++;
+                    showPowerupText(`⭐ 等级 ${level}`);
+                    
+                    // 每 5 级触发 Boss
+                    if (level % 5 === 0 && !bossActive) {
+                        triggerBoss();
+                    }
+                }
+
+                updatePlayer();
+                updateBullets();
+                updateEnemies();
+                updateEnemyBullets();
+                updatePowerups();
+                updateParticles();
+                updateStars();
+                spawnEnemies();
+                
+                if (bossActive && boss) {
+                    updateBoss();
+                }
+                
+                updateUI();
+            } else {
+                updateStars();
+            }
+
+            drawStars();
+            drawPowerups();
+            drawBullets();
+            enemies.forEach(drawEnemy);
+            drawParticles();
+            drawPlayer();
+            
+            if (boss && bossActive) {
+                drawBoss();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ==================== 输入处理 ====================
+        document.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+
+            if (gameState === 'start' && (e.code === 'Space' || e.code === 'Enter')) {
+                initAudio();
+                gameState = 'playing';
+                document.getElementById('startScreen').classList.add('hidden');
+                initGame();
+            }
+
+            if (gameState === 'gameover' && (e.code === 'Space' || e.code === 'Enter')) {
+                gameState = 'playing';
+                document.getElementById('gameOverScreen').classList.add('hidden');
+                initGame();
+            }
+
+            if ((e.code === 'KeyP' || e.code === 'Escape') && gameState !== 'start' && gameState !== 'gameover') {
+                if (gameState === 'playing') {
+                    gameState = 'paused';
+                    document.getElementById('pauseScreen').classList.remove('hidden');
+                } else if (gameState === 'paused') {
+                    gameState = 'playing';
+                    document.getElementById('pauseScreen').classList.add('hidden');
+                }
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // ==================== 启动 ====================
+        initStars();
+        player = createPlayer();
+        gameLoop();
+    </script>
+</body>
+</html>
