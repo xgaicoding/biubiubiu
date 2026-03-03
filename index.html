@@ -186,7 +186,7 @@
             <div>⭐ 等级：<span id="level">1</span></div>
             <div>💎 金币：<span id="coins">0</span></div>
         </div>
-        <div id="weaponDisplay">武器：<span id="weaponName">普通</span> <span id="weaponLevel" style="color: #ff0;"></span></div>
+        <div id="weaponDisplay">武器：<span id="weaponName">普通</span><span id="weaponLevel" style="color: #ff0;"></span></div>
         <div id="bossHealthContainer">
             <div id="bossName">⚠️ BOSS ⚠️</div>
             <div id="bossHealthBar">
@@ -207,11 +207,12 @@
                 <p>⏸️ <strong>P / ESC</strong> - 暂停游戏</p>
             </div>
             <div style="margin-top: 20px; padding: 15px; background: rgba(0,170,255,0.1); border-radius: 10px; border: 1px solid #0af; max-width: 450px;">
-                <p style="color: #ff0; margin-bottom: 10px;">🔫 永久武器系统：</p>
-                <p>• 拾取新武器 = <strong>永久解锁</strong></p>
+                <p style="color: #ff0; margin-bottom: 10px;">🔫 武器叠加系统：</p>
+                <p>• 拾取武器 = <strong>永久解锁</strong></p>
+                <p>• 多个武器可<strong>同时激活</strong>（叠加发射）</p>
+                <p>• 按 <strong>1-6</strong> 切换武器开关</p>
                 <p>• 拾取相同武器 = <strong>射速提升</strong></p>
-                <p>• 可随时切换已解锁武器</p>
-                <p style="margin-top: 10px;">武器等级：普通 → 双发 → 散射 → 激光 → 导弹 → 机关枪</p>
+                <p style="margin-top: 10px;">武器：普通 → 双发 → 散射 → 激光 → 导弹 → 机关枪</p>
                 <p style="color: #f0f; margin: 10px 0 5px 0;">🛡️ 其他道具：</p>
                 <p>• 💚 生命恢复 | ⚡ 临时射速提升</p>
                 <p>• 🛡️ 无敌护盾 | 💰 金币</p>
@@ -234,7 +235,7 @@
             <p class="highlight">准备战斗！</p>
         </div>
         <div id="controls">
-            移动：方向键/WASD | 射击：SPACE/J/K | 暂停：P/ESC
+            移动：方向键/WASD | 射击：SPACE/J/K | 武器切换：1-6 | 暂停：P/ESC
         </div>
     </div>
 
@@ -383,12 +384,12 @@
 
         // ==================== 武器类型 ====================
         const WEAPONS = {
-            normal: { name: '普通', fireRate: 15, damage: 1, color: '#0ff', speed: 12 },
-            double: { name: '双发', fireRate: 15, damage: 1, color: '#0ff', speed: 12 },
-            spread: { name: '散射', fireRate: 18, damage: 1, color: '#ff0', speed: 11 },
-            laser: { name: '激光', fireRate: 8, damage: 2, color: '#0f0', speed: 20, pierce: true },
-            missile: { name: '追踪导弹', fireRate: 25, damage: 3, color: '#f0f', speed: 8, homing: true },
-            machinegun: { name: '机关枪', fireRate: 4, damage: 1, color: '#fff', speed: 15 }
+            normal: { name: '普通', fireRate: 15, damage: 1, color: '#0ff', speed: 12, unlocked: true },
+            double: { name: '双发', fireRate: 15, damage: 1, color: '#0ff', speed: 12, unlocked: false },
+            spread: { name: '散射', fireRate: 18, damage: 1, color: '#ff0', speed: 11, unlocked: false },
+            laser: { name: '激光', fireRate: 8, damage: 2, color: '#0f0', speed: 20, pierce: true, unlocked: false },
+            missile: { name: '追踪导弹', fireRate: 25, damage: 3, color: '#f0f', speed: 8, homing: true, unlocked: false },
+            machinegun: { name: '机关枪', fireRate: 4, damage: 1, color: '#fff', speed: 15, unlocked: false }
         };
 
         // 武器升级路径
@@ -430,14 +431,13 @@
                 speed: 6,
                 health: 100,
                 maxHealth: 100,
-                weapon: 'normal',
-                weaponLevel: 1,
+                activeWeapons: ['normal'],  // 当前激活的武器（可叠加）
                 fireRate: 15,
                 fireTimer: 0,
                 invincible: false,
                 invincibleTime: 0,
                 powerupTime: 0,
-                maxWeaponLevel: 1  // 永久记录最高武器等级
+                unlockedWeapons: ['normal']  // 已解锁的武器
             };
         }
 
@@ -564,9 +564,25 @@
         }
 
         function updateWeaponDisplay() {
-            document.getElementById('weaponName').textContent = WEAPONS[player.weapon].name;
-            const level = WEAPON_UPGRADES.indexOf(player.weapon) + 1;
-            document.getElementById('weaponLevel').textContent = player.maxWeaponLevel > 1 ? ` Lv.${player.maxWeaponLevel}` : '';
+            const activeNames = player.activeWeapons.map(w => WEAPONS[w].name).join('+');
+            document.getElementById('weaponName').textContent = activeNames;
+            document.getElementById('weaponLevel').textContent = '';
+        }
+
+        // 切换武器激活状态
+        function toggleWeapon(weaponKey) {
+            if (!player.unlockedWeapons.includes(weaponKey)) return;
+            
+            const idx = player.activeWeapons.indexOf(weaponKey);
+            if (idx >= 0) {
+                // 如果只有一个武器，不能关闭
+                if (player.activeWeapons.length > 1) {
+                    player.activeWeapons.splice(idx, 1);
+                }
+            } else {
+                player.activeWeapons.push(weaponKey);
+            }
+            updateWeaponDisplay();
         }
 
         function showPowerupText(text) {
@@ -792,64 +808,67 @@
                 player.powerupTime--;
                 if (player.powerupTime <= 0 && player.powerupType === 'rapid') {
                     // 恢复原始射速
-                    player.fireRate = WEAPONS[player.weapon].fireRate;
+                    player.fireRate = 15;
                 }
             }
         }
 
         // ==================== 射击 ====================
         function shoot() {
-            const weapon = WEAPONS[player.weapon];
-            
-            if (player.weapon === 'laser') {
-                playSound('laser');
-            } else if (player.weapon === 'missile') {
-                playSound('missile');
-            } else {
-                playSound('shoot');
-            }
+            // 每个激活的武器都发射子弹
+            player.activeWeapons.forEach(weaponKey => {
+                const weapon = WEAPONS[weaponKey];
+                
+                if (weaponKey === 'laser') {
+                    playSound('laser');
+                } else if (weaponKey === 'missile') {
+                    playSound('missile');
+                } else if (weaponKey !== 'normal') {
+                    playSound('shoot');
+                }
 
-            switch(player.weapon) {
-                case 'normal':
-                    bullets.push({
-                        x: player.x, y: player.y - player.height/2,
-                        width: 6, height: 15, speed: weapon.speed,
-                        damage: weapon.damage, color: weapon.color
-                    });
-                    break;
-                case 'double':
-                    bullets.push({x: player.x - 12, y: player.y - player.height/2, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color});
-                    bullets.push({x: player.x + 12, y: player.y - player.height/2, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color});
-                    break;
-                case 'spread':
-                    bullets.push({x: player.x, y: player.y - player.height/2, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color});
-                    bullets.push({x: player.x - 10, y: player.y - player.height/2 + 5, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color, angle: -0.15});
-                    bullets.push({x: player.x + 10, y: player.y - player.height/2 + 5, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color, angle: 0.15});
-                    break;
-                case 'laser':
-                    bullets.push({
-                        x: player.x, y: player.y - player.height/2,
-                        width: 8, height: 25, speed: weapon.speed,
-                        damage: weapon.damage, color: weapon.color, pierce: true
-                    });
-                    break;
-                case 'missile':
-                    bullets.push({
-                        x: player.x, y: player.y - player.height/2,
-                        width: 10, height: 18, speed: weapon.speed,
-                        damage: weapon.damage, color: weapon.color, homing: true,
-                        target: findNearestEnemy()
-                    });
-                    break;
-                case 'machinegun':
-                    bullets.push({
-                        x: player.x + (Math.random() - 0.5) * 10,
-                        y: player.y - player.height/2,
-                        width: 5, height: 12, speed: weapon.speed,
-                        damage: weapon.damage, color: weapon.color
-                    });
-                    break;
-            }
+                switch(weaponKey) {
+                    case 'normal':
+                        bullets.push({
+                            x: player.x, y: player.y - player.height/2,
+                            width: 6, height: 15, speed: weapon.speed,
+                            damage: weapon.damage, color: weapon.color
+                        });
+                        break;
+                    case 'double':
+                        bullets.push({x: player.x - 12, y: player.y - player.height/2, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color});
+                        bullets.push({x: player.x + 12, y: player.y - player.height/2, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color});
+                        break;
+                    case 'spread':
+                        bullets.push({x: player.x, y: player.y - player.height/2, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color});
+                        bullets.push({x: player.x - 10, y: player.y - player.height/2 + 5, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color, angle: -0.15});
+                        bullets.push({x: player.x + 10, y: player.y - player.height/2 + 5, width: 6, height: 15, speed: weapon.speed, damage: weapon.damage, color: weapon.color, angle: 0.15});
+                        break;
+                    case 'laser':
+                        bullets.push({
+                            x: player.x, y: player.y - player.height/2,
+                            width: 8, height: 25, speed: weapon.speed,
+                            damage: weapon.damage, color: weapon.color, pierce: true
+                        });
+                        break;
+                    case 'missile':
+                        bullets.push({
+                            x: player.x, y: player.y - player.height/2,
+                            width: 10, height: 18, speed: weapon.speed,
+                            damage: weapon.damage, color: weapon.color, homing: true,
+                            target: findNearestEnemy()
+                        });
+                        break;
+                    case 'machinegun':
+                        bullets.push({
+                            x: player.x + (Math.random() - 0.5) * 10,
+                            y: player.y - player.height/2,
+                            width: 5, height: 12, speed: weapon.speed,
+                            damage: weapon.damage, color: weapon.color
+                        });
+                        break;
+                }
+            });
         }
 
         function findNearestEnemy() {
@@ -1039,25 +1058,22 @@
             
             // 检查是否是武器道具
             const weaponIndex = WEAPON_UPGRADES.indexOf(p.type);
-            const currentIndex = WEAPON_UPGRADES.indexOf(player.weapon);
             
             if (weaponIndex >= 0) {
-                // 永久武器升级系统
-                if (weaponIndex >= player.maxWeaponLevel) {
-                    // 获得新等级武器
-                    player.maxWeaponLevel = weaponIndex + 1;
-                    player.weapon = p.type;
-                    player.fireRate = WEAPONS[p.type].fireRate;
-                    showPowerupText(`🔫 武器永久升级：${WEAPONS[p.type].name}`);
-                } else if (player.weapon === p.type) {
-                    // 同武器升级射速
-                    player.fireRate = Math.max(2, player.fireRate - 2);
-                    showPowerupText(`⚡ ${WEAPONS[p.type].name} 强化！射速提升`);
+                // 武器叠加系统
+                if (!player.unlockedWeapons.includes(p.type)) {
+                    // 解锁新武器
+                    player.unlockedWeapons.push(p.type);
+                    player.activeWeapons.push(p.type);
+                    showPowerupText(`🔫 解锁新武器：${WEAPONS[p.type].name}`);
+                } else if (!player.activeWeapons.includes(p.type)) {
+                    // 激活已解锁但未装备的武器
+                    player.activeWeapons.push(p.type);
+                    showPowerupText(`🔫 激活武器：${WEAPONS[p.type].name}`);
                 } else {
-                    // 切换到已有武器
-                    player.weapon = p.type;
-                    player.fireRate = WEAPONS[p.type].fireRate;
-                    showPowerupText(`🔫 切换武器：${WEAPONS[p.type].name}`);
+                    // 已激活的武器 - 提升射速
+                    player.fireRate = Math.max(2, player.fireRate - 2);
+                    showPowerupText(`⚡ 武器强化！射速提升`);
                 }
                 updateWeaponDisplay();
             } else {
@@ -1436,6 +1452,17 @@
                 } else if (gameState === 'paused') {
                     gameState = 'playing';
                     document.getElementById('pauseScreen').classList.add('hidden');
+                }
+            }
+
+            // 武器切换快捷键 1-6
+            if (gameState === 'playing') {
+                const weaponNum = parseInt(e.key);
+                if (weaponNum >= 1 && weaponNum <= 6) {
+                    const weaponKey = WEAPON_UPGRADES[weaponNum - 1];
+                    if (player.unlockedWeapons.includes(weaponKey)) {
+                        toggleWeapon(weaponKey);
+                    }
                 }
             }
         });
